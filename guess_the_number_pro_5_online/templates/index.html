@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guess The Number PRO 5.0</title>
+<style>
+:root{--bg:#090716;--panel:#19132d;--purple:#9b5cff;--pink:#ed68d8;--green:#35e69a;--gold:#ffc857;--white:#fff;--muted:#b7afcc}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at top,#251345 0,#090716 55%);color:var(--white);font-family:Arial,sans-serif;display:flex;justify-content:center;align-items:center;padding:18px}
+main{width:min(100%,520px)}.brand{text-align:center;margin:8px 0 20px}.brand h1{font-size:clamp(25px,7vw,38px);margin:0;color:var(--purple);text-shadow:0 0 18px #7b3dff}.brand p{color:var(--pink);letter-spacing:2px;font-size:11px;font-weight:bold}
+.panel{background:rgba(25,19,45,.95);border:1px solid #49316c;border-radius:22px;padding:22px;box-shadow:0 15px 50px #0008;margin:14px 0}
+h2{margin:0 0 16px;font-size:20px}label{display:block;color:var(--muted);font-size:13px;margin:12px 0 6px}
+input{width:100%;padding:14px;border-radius:12px;border:1px solid #574078;background:#0e0a1c;color:white;font-size:18px;outline:none}
+input:focus{border-color:var(--purple);box-shadow:0 0 0 3px #9b5cff30}
+button{border:0;border-radius:12px;padding:14px 16px;width:100%;margin-top:12px;background:linear-gradient(90deg,var(--purple),var(--pink));color:white;font-size:15px;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:#33244d}.green{background:linear-gradient(90deg,#159b70,var(--green));color:#07170f}
+.small{font-size:12px;color:var(--muted);line-height:1.5}.hidden{display:none!important}.status{color:var(--gold);font-weight:bold;line-height:1.5}.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}.stat{background:#100b20;border-radius:13px;padding:13px;text-align:center}.stat b{display:block;font-size:24px;color:var(--green);margin-top:4px}.roomcode{font-size:32px;letter-spacing:8px;text-align:center;color:var(--gold);font-weight:bold;padding:10px}.notice{min-height:24px;color:var(--pink);font-size:13px;margin-top:10px}.row{display:flex;gap:10px}.row button{flex:1}.footer{text-align:center;color:#786f91;font-size:11px;margin-top:18px}
+@media(max-width:380px){.panel{padding:17px}.row{flex-direction:column}.roomcode{letter-spacing:5px}}
+</style>
+</head>
+<body>
+<main>
+ <header class="brand"><h1>✦ GUESS THE NUMBER ✦</h1><p>PRO 5.0 • ONLINE DUEL</p></header>
+
+ <section id="home" class="panel">
+  <h2>🎮 Start a game</h2>
+  <label>Your player name</label><input id="name" maxlength="18" placeholder="Enter your name">
+  <label>Secret number (1–100) — only when creating a room</label><input id="secret" type="number" min="1" max="100" placeholder="Choose your secret">
+  <button onclick="createRoom()">✨ CREATE ROOM</button>
+  <div style="height:1px;background:#45345e;margin:20px 0"></div>
+  <h2>🔑 Join a friend</h2>
+  <label>Room code</label><input id="joinCode" maxlength="5" placeholder="5-character code" style="text-transform:uppercase">
+  <button class="secondary" onclick="joinRoom()">JOIN ROOM</button>
+  <div id="homeMsg" class="notice"></div>
+ </section>
+
+ <section id="game" class="panel hidden">
+  <div class="row" style="align-items:center"><div style="flex:1"><div class="small">ROOM CODE</div><div id="code" class="roomcode" style="text-align:left;padding:5px 0"></div></div><button class="secondary" style="width:auto;margin:0" onclick="copyCode()">COPY</button></div>
+  <div class="stats">
+   <div class="stat"><span id="myName">YOU</span><b id="myScore">0</b><small class="small">YOUR POINTS</small></div>
+   <div class="stat"><span id="opName">OPPONENT</span><b id="opScore">0</b><small class="small">OPPONENT POINTS</small></div>
+  </div>
+  <p id="status" class="status">Connecting...</p>
+  <div id="secretBox" class="hidden">
+   <label>Choose a new secret number (1–100)</label>
+   <input id="newSecret" type="number" min="1" max="100" placeholder="Keep it secret!">
+   <button class="green" onclick="saveSecret()">🔒 SAVE SECRET</button>
+  </div>
+  <div id="guessBox" class="hidden">
+   <label>Guess your opponent's number (1–100)</label>
+   <input id="guess" type="number" min="1" max="100" placeholder="Your guess">
+   <button onclick="sendGuess()">🎯 GUESS!</button>
+   <div id="hint" class="notice"></div>
+  </div>
+  <div id="waitBox" class="hidden small">Waiting for the other player...</div>
+  <button class="secondary" onclick="leaveRoom()">← LEAVE ROOM</button>
+  <div id="gameMsg" class="notice"></div>
+ </section>
+ <div class="footer">Made with Python + HTML/CSS/JavaScript • Mobile & Laptop</div>
+</main>
+<script>
+let poller=null;
+async function api(url,data){
+ const r=await fetch(url,{method:data?'POST':'GET',headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined});
+ const j=await r.json();if(!r.ok)throw new Error(j.error||'Something went wrong');return j;
+}
+function nameValue(){return document.getElementById('name').value.trim()||'Player'}
+function showMsg(id,msg){document.getElementById(id).textContent=msg}
+async function createRoom(){
+ try{
+  const secret=document.getElementById('secret').value;
+  const r=await api('/api/create',{name:nameValue(),secret});
+  openGame(r.code);showMsg('gameMsg','Send this room code to your friend.');
+ }catch(e){showMsg('homeMsg',e.message)}
+}
+async function joinRoom(){
+ try{
+  const code=document.getElementById('joinCode').value.trim().toUpperCase();
+  const r=await api('/api/join',{name:nameValue(),code});
+  openGame(r.code);
+ }catch(e){showMsg('homeMsg',e.message)}
+}
+function openGame(code){
+ document.getElementById('home').classList.add('hidden');
+ document.getElementById('game').classList.remove('hidden');
+ document.getElementById('code').textContent=code;
+ refresh();if(poller)clearInterval(poller);poller=setInterval(refresh,1300);
+}
+async function refresh(){
+ try{
+  const s=await api('/api/state');
+  document.getElementById('myName').textContent=s.me;
+  document.getElementById('opName').textContent=s.opponent||'WAITING';
+  document.getElementById('myScore').textContent=s.score;
+  document.getElementById('opScore').textContent=s.opponent_score;
+  document.getElementById('status').textContent=s.message;
+  document.getElementById('hint').textContent=s.last_hint||'';
+  const setter=s.phase==='waiting_secret'&&s.is_setter;
+  const guesser=s.phase==='guessing'&&s.is_my_turn;
+  document.getElementById('secretBox').classList.toggle('hidden',!setter);
+  document.getElementById('guessBox').classList.toggle('hidden',!guesser);
+  document.getElementById('waitBox').classList.toggle('hidden',setter||guesser||s.phase==='waiting');
+  if(s.phase==='waiting')document.getElementById('status').textContent='Waiting for a second player to join...';
+  if(s.phase==='waiting_secret'&&!setter)document.getElementById('status').textContent='Your opponent is choosing a secret number.';
+  if(s.phase==='guessing'&&!guesser)document.getElementById('status').textContent='Your opponent is guessing your secret number.';
+ }catch(e){showMsg('gameMsg',e.message)}
+}
+async function saveSecret(){
+ try{await api('/api/secret',{secret:document.getElementById('newSecret').value});document.getElementById('newSecret').value='';refresh()}
+ catch(e){showMsg('gameMsg',e.message)}
+}
+async function sendGuess(){
+ try{await api('/api/guess',{guess:document.getElementById('guess').value});document.getElementById('guess').value='';refresh()}
+ catch(e){showMsg('gameMsg',e.message)}
+}
+async function copyCode(){
+ const code=document.getElementById('code').textContent;
+ try{await navigator.clipboard.writeText(code);showMsg('gameMsg','Room code copied!')}
+ catch(e){showMsg('gameMsg','Your room code is '+code)}
+}
+async function leaveRoom(){
+ if(poller)clearInterval(poller);
+ try{await api('/api/leave',{})}catch(e){}
+ document.getElementById('game').classList.add('hidden');
+ document.getElementById('home').classList.remove('hidden');
+ showMsg('homeMsg','You left the room.');
+}
+document.getElementById('joinCode').addEventListener('input',e=>e.target.value=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,''));
+</script>
+</body>
+</html>
